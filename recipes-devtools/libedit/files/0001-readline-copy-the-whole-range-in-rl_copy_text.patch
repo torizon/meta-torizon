@@ -1,0 +1,22 @@
+From: Matheus Rodrigues <matheus.rodrigues@toradex.com>
+Subject: [PATCH] readline: copy the whole range in rl_copy_text()
+
+strlcpy() takes the size of the destination buffer, but rl_copy_text()
+passes the number of characters to copy. The returned string loses its
+last character, and an empty range returns an unterminated buffer.
+
+Upstream-Status: Pending
+Signed-off-by: Matheus Rodrigues <matheus.rodrigues@toradex.com>
+---
+--- a/src/readline.c
++++ b/src/readline.c
+@@ -2331,7 +2331,8 @@
+ 	out = el_malloc((size_t)len + 1);
+ 	if (out == NULL)
+ 		return NULL;
+-	(void)strlcpy(out, li->buffer + from , len);
++	memcpy(out, li->buffer + from, len);
++	out[len] = '\0';
+ 
+ 	return out;
+ }

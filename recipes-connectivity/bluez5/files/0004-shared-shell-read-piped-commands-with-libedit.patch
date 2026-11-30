@@ -1,0 +1,139 @@
+From e0a3415e16bf51a0a008f9dd09d1e77290a40adc Mon Sep 17 00:00:00 2001
+From: Matheus Rodrigues <matheus.rodrigues@toradex.com>
+Date: Tue, 1 Dec 2026 11:14:45 -0300
+Subject: [PATCH 4/6] shared/shell: read piped commands with libedit
+
+With input that is not a terminal, libedit's callback mode starts every
+read from an empty line, so piped commands reach the line handler
+empty and nothing runs. Collect each line and pass it to the handler.
+At the end of the input pass NULL, as GNU readline does: a regular
+file or /dev/null never hangs up, so the shell would never exit.
+
+Upstream-Status: Pending
+Signed-off-by: Matheus Rodrigues <matheus.rodrigues@toradex.com>
+---
+ src/shared/readline-compat.h | 104 +++++++++++++++++++++++++++++++++++
+ 1 file changed, 104 insertions(+)
+
+diff --git a/src/shared/readline-compat.h b/src/shared/readline-compat.h
+index 694c9a7..02c3922 100644
+--- a/src/shared/readline-compat.h
++++ b/src/shared/readline-compat.h
+@@ -15,6 +15,8 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <poll.h>
++#include <unistd.h>
+ 
+ #ifdef HAVE_EDITLINE
+ 
+@@ -92,6 +94,108 @@ static inline void bt_rl_callback_handler_remove(void)
+ #define rl_callback_handler_install(p, f) bt_rl_callback_handler_install(p, f)
+ #define rl_callback_handler_remove() bt_rl_callback_handler_remove()
+ 
++/*
++ * When the input is not a terminal (commands piped in or read from a file),
++ * libedit's callback mode reads one character per call and starts every
++ * call from an empty line, so each command reaches the shell empty.
++ * Collect the line here and hand it to the line handler, as GNU readline
++ * does.
++ */
++static char *bt_rl_pipe_buf;
++static size_t bt_rl_pipe_len, bt_rl_pipe_size;
++static bool bt_rl_pipe_eof;
++
++static inline void bt_rl_pipe_deliver(void)
++{
++	char *line = strndup(bt_rl_pipe_buf ? bt_rl_pipe_buf : "",
++							bt_rl_pipe_len);
++
++	bt_rl_pipe_len = 0;
++	if (!line)
++		return;
++
++	/* GNU readline shows the line after the prompt, unless it is erased. */
++	if (*line || !rl_erase_empty_line) {
++		fprintf(rl_outstream ? rl_outstream : stdout, "%s\n", line);
++		fflush(rl_outstream ? rl_outstream : stdout);
++	}
++
++	if (!rl_linefunc) {
++		free(line);
++		return;
++	}
++
++	/* As after a line read from a terminal. */
++	RL_SETSTATE(RL_STATE_DONE);
++	rl_linefunc(line);
++}
++
++static inline void bt_rl_callback_read_char(void)
++{
++	int fd = fileno(rl_instream ? rl_instream : stdin);
++	struct pollfd pfd;
++	char c, *buf;
++
++	if (isatty(fd)) {
++		rl_callback_read_char();
++		return;
++	}
++
++	switch (read(fd, &c, 1)) {
++	case 1:
++		break;
++	case 0:
++		/*
++		 * End of input: run a last line that has no newline, then hand
++		 * NULL to the line handler, as GNU readline does. A pipe also
++		 * reports the hangup, but a regular file or /dev/null always
++		 * polls readable, so the main loop would otherwise keep calling
++		 * read() and getting 0.
++		 */
++		if (bt_rl_pipe_len)
++			bt_rl_pipe_deliver();
++		if (!bt_rl_pipe_eof && rl_linefunc) {
++			bt_rl_pipe_eof = true;
++			rl_linefunc(NULL);
++		}
++		return;
++	default:
++		return;
++	}
++
++	if (c == '\n') {
++		bt_rl_pipe_deliver();
++		return;
++	}
++
++	if (c == '\r')
++		return;
++
++	if (bt_rl_pipe_len + 1 >= bt_rl_pipe_size) {
++		size_t size = bt_rl_pipe_size ? bt_rl_pipe_size * 2 : 256;
++
++		buf = realloc(bt_rl_pipe_buf, size);
++		if (!buf)
++			return;
++		bt_rl_pipe_buf = buf;
++		bt_rl_pipe_size = size;
++	}
++
++	bt_rl_pipe_buf[bt_rl_pipe_len++] = c;
++
++	/*
++	 * Once the writer is gone and nothing is left to read the main loop
++	 * only sees the hangup, so run a last line that has no newline now.
++	 */
++	pfd.fd = fd;
++	pfd.events = POLLIN;
++	if (poll(&pfd, 1, 0) == 1 && (pfd.revents & POLLHUP) &&
++					!(pfd.revents & POLLIN))
++		bt_rl_pipe_deliver();
++}
++
++#define rl_callback_read_char()	bt_rl_callback_read_char()
++
+ static inline void bt_rl_clear_visible_line(void)
+ {
+ 	/* Carriage return, then erase to the end of the line. */

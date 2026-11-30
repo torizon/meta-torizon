@@ -1,0 +1,209 @@
+From 0fbc0a9b593e0a2196b6c6e192baee244cb8ef2c Mon Sep 17 00:00:00 2001
+From: Matheus Rodrigues <matheus.rodrigues@toradex.com>
+Date: Tue, 1 Dec 2026 11:14:45 -0300
+Subject: [PATCH 3/6] build: add --with-libedit
+
+Build the command line tools against libedit's readline emulation
+(BSD-3-Clause) instead of GNU readline, which is GPL-3.0-or-later.
+
+libedit lacks rl_clear_visible_line() and rl_reset_line_state(), ignores
+an empty rl_replace_line() and queues ^R (reverse search in its emacs
+map) from rl_redisplay(). In callback mode it stops reading one
+character at a time once a line is complete and never clears
+RL_STATE_DONE, so the line handler is reinstalled after each line.
+
+Upstream-Status: Pending
+Signed-off-by: Matheus Rodrigues <matheus.rodrigues@toradex.com>
+---
+ configure.ac                 |  20 +++++-
+ src/shared/readline-compat.h | 135 ++++++++++++++++++++++++++++++++++-
+ 2 files changed, 151 insertions(+), 4 deletions(-)
+
+diff --git a/configure.ac b/configure.ac
+index cc08938..b1523d9 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -337,11 +337,25 @@ AC_ARG_ENABLE(client, AS_HELP_STRING([--disable-client],
+ 		[disable command line client]), [enable_client=${enableval}])
+ AM_CONDITIONAL(CLIENT, test "${enable_client}" != "no")
+ 
++AC_ARG_WITH([libedit], AS_HELP_STRING([--with-libedit],
++		[use libedit instead of GNU readline for line editing]),
++		[with_libedit=${withval}], [with_libedit=no])
++
+ if (test "${enable_client}" != "no" || test "${enable_mesh}" = "yes"); then
+-        AC_CHECK_HEADERS(readline/readline.h, enable_readline=yes,
+-                AC_MSG_ERROR(readline header files are required))
+-        READLINE_LIBS="-lreadline"
++	if (test "${with_libedit}" = "yes"); then
++		PKG_CHECK_MODULES(LIBEDIT, libedit, enable_readline=yes,
++				AC_MSG_ERROR(libedit is required))
++		AC_DEFINE(HAVE_EDITLINE, 1,
++				[Define to 1 to use libedit for line editing])
++		READLINE_CFLAGS="${LIBEDIT_CFLAGS}"
++		READLINE_LIBS="${LIBEDIT_LIBS}"
++	else
++		AC_CHECK_HEADERS(readline/readline.h, enable_readline=yes,
++				AC_MSG_ERROR(readline header files are required))
++		READLINE_LIBS="-lreadline"
++	fi
+ fi
++AC_SUBST(READLINE_CFLAGS)
+ AC_SUBST(READLINE_LIBS)
+ AM_CONDITIONAL(READLINE, test "${enable_readline}" = "yes")
+ 
+diff --git a/src/shared/readline-compat.h b/src/shared/readline-compat.h
+index f2cdd29..694c9a7 100644
+--- a/src/shared/readline-compat.h
++++ b/src/shared/readline-compat.h
+@@ -1,11 +1,142 @@
+ /* SPDX-License-Identifier: LGPL-2.1-or-later */
+ /*
+- * Line editing backend for the command line tools.
++ * Line editing backend for the command line tools: GNU readline by
++ * default, or libedit's readline emulation when built --with-libedit.
++ *
++ * libedit lacks rl_clear_visible_line() and rl_reset_line_state(), and its
++ * rl_replace_line() ignores an empty string, which the shell uses to clear
++ * the line. The helpers below cover those differences.
+  */
+ 
+ #ifndef __BT_READLINE_COMPAT_H
+ #define __BT_READLINE_COMPAT_H
+ 
++#include <stdbool.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#ifdef HAVE_EDITLINE
++
++#include <editline/readline.h>
++
++/*
++ * libedit's rl_redisplay() queues the terminal's reprint character (^R),
++ * which its emacs keymap binds to reverse history search, so every redraw
++ * would drop the user into a search prompt. Redraw directly instead.
++ */
++static int bt_rl_redisplays;
++
++static inline void bt_rl_redisplay(void)
++{
++	bt_rl_redisplays++;
++	rl_forced_update_display();
++}
++
++#define rl_redisplay()	bt_rl_redisplay()
++
++/*
++ * libedit's rl_callback_read_char() turns its unbuffered (character at a
++ * time) mode off once a line is complete and only turns it back on after
++ * the next read, so the following line would be read with a blocking
++ * el_gets() that stalls the main loop, in cooked mode. GNU readline keeps
++ * the handler armed; emulate that by reinstalling it after each line.
++ */
++static rl_vcpfunc_t *bt_rl_linefunc;
++
++static inline void bt_rl_line_wrapper(char *line)
++{
++	rl_vcpfunc_t *func = bt_rl_linefunc;
++	int redisplays;
++	char *prompt;
++
++	/*
++	 * libedit keeps the finished line in its buffer while the handler
++	 * runs, so a redraw from the handler (a new prompt, for instance)
++	 * would show it again. Reinstall first, which resets the line; the
++	 * empty prompt keeps libedit from drawing anything yet.
++	 */
++	prompt = rl_prompt ? strdup(rl_prompt) : NULL;
++	(rl_callback_handler_install)("", bt_rl_line_wrapper);
++	(rl_set_prompt)(prompt);
++	free(prompt);
++
++	redisplays = bt_rl_redisplays;
++	func(line);
++
++	/* Still armed: the line handler did not remove it. */
++	if (bt_rl_linefunc != func)
++		return;
++
++	/* A new line is being read: libedit never clears this in callback mode. */
++	RL_UNSETSTATE(RL_STATE_DONE);
++
++	/* Show the prompt, unless the handler already redrew it. */
++	if (bt_rl_redisplays == redisplays)
++		rl_forced_update_display();
++}
++
++static inline void bt_rl_callback_handler_install(const char *prompt,
++							rl_vcpfunc_t *func)
++{
++	bt_rl_linefunc = func;
++	rl_callback_handler_install(prompt, bt_rl_line_wrapper);
++}
++
++static inline void bt_rl_callback_handler_remove(void)
++{
++	bt_rl_linefunc = NULL;
++	rl_callback_handler_remove();
++}
++
++#define rl_callback_handler_install(p, f) bt_rl_callback_handler_install(p, f)
++#define rl_callback_handler_remove() bt_rl_callback_handler_remove()
++
++static inline void bt_rl_clear_visible_line(void)
++{
++	/* Carriage return, then erase to the end of the line. */
++	fputs("\r\033[K", rl_outstream ? rl_outstream : stdout);
++	fflush(rl_outstream ? rl_outstream : stdout);
++}
++
++static inline void bt_rl_reset_line_state(void)
++{
++}
++
++static inline void bt_rl_replace_line(const char *text, int clear_undo)
++{
++	rl_vcpfunc_t *func = rl_linefunc;
++	char *prompt;
++
++	if (text && *text) {
++		/* libedit leaves rl_point and rl_end for the next key to set. */
++		rl_replace_line(text, clear_undo);
++		rl_point = rl_end = (int) strlen(text);
++		return;
++	}
++
++	/*
++	 * Empty the buffer. Turning the unbuffered mode off and on again
++	 * makes libedit reset the line (ch_reset) and redraw it. The redraw
++	 * is done with an empty prompt, so nothing is printed: the caller
++	 * redisplays the prompt itself. Each switch also sets the terminal
++	 * mode, so skip it when the line is already empty, as it is for most
++	 * messages printed while nothing is typed.
++	 */
++	if (!func || rl_end == 0)
++		return;
++
++	/* Parenthesised: call libedit itself, not the wrappers above. */
++	prompt = rl_prompt ? strdup(rl_prompt) : NULL;
++	(rl_callback_handler_remove)();
++	(rl_callback_handler_install)("", func);
++	(rl_set_prompt)(prompt);
++	free(prompt);
++	rl_point = rl_end = 0;
++}
++
++#else /* GNU readline */
++
+ #include <readline/readline.h>
+ #include <readline/history.h>
+ 
+@@ -13,4 +144,6 @@
+ #define bt_rl_reset_line_state()	rl_reset_line_state()
+ #define bt_rl_replace_line(t, c)	rl_replace_line(t, c)
+ 
++#endif
++
+ #endif /* __BT_READLINE_COMPAT_H */

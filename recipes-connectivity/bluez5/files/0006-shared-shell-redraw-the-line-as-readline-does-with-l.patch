@@ -1,0 +1,173 @@
+From 0ea144d1238991883d5e57daf854d0b5eca9b3e7 Mon Sep 17 00:00:00 2001
+From: Matheus Rodrigues <matheus.rodrigues@toradex.com>
+Date: Tue, 1 Dec 2026 11:14:45 -0300
+Subject: [PATCH 6/6] shared/shell: redraw the line as readline does with
+ libedit
+
+libedit's rl_crlf() only writes to its own display buffer, rl_message()
+leaves the old prompt behind, a changed prompt is drawn after the old
+one, rl_erase_empty_line is ignored and the "quit" run at the end of
+input is drawn twice. Write the newline and clear the line where GNU
+readline would.
+
+Upstream-Status: Pending
+Signed-off-by: Matheus Rodrigues <matheus.rodrigues@toradex.com>
+---
+ src/shared/readline-compat.h | 92 ++++++++++++++++++++++++++++++++++++
+ 1 file changed, 92 insertions(+)
+
+diff --git a/src/shared/readline-compat.h b/src/shared/readline-compat.h
+index bef5b30..a02144b 100644
+--- a/src/shared/readline-compat.h
++++ b/src/shared/readline-compat.h
+@@ -11,6 +11,7 @@
+ #ifndef __BT_READLINE_COMPAT_H
+ #define __BT_READLINE_COMPAT_H
+ 
++#include <stdarg.h>
+ #include <stdbool.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -34,9 +35,23 @@
+  * would drop the user into a search prompt. Redraw directly instead.
+  */
+ static int bt_rl_redisplays;
++static bool bt_rl_prompt_changed;
+ 
+ static inline void bt_rl_redisplay(void)
+ {
++	FILE *out = rl_outstream ? rl_outstream : stdout;
++
++	/*
++	 * libedit redraws from where it believes the line starts, so a new
++	 * prompt (the connected device's name, for instance) would be drawn
++	 * after the old one. Clear the line first.
++	 */
++	if (bt_rl_prompt_changed && isatty(fileno(out))) {
++		fputs("\r\033[K", out);
++		fflush(out);
++	}
++	bt_rl_prompt_changed = false;
++
+ 	bt_rl_redisplays++;
+ 	rl_forced_update_display();
+ }
+@@ -120,6 +135,8 @@ static inline int bt_rl_set_prompt(const char *prompt)
+ 	}
+ 	out[o] = '\0';
+ 
++	bt_rl_prompt_changed = true;
++
+ 	ret = (rl_set_prompt)(out);
+ 	free(out);
+ 	free(lit);
+@@ -136,10 +153,13 @@ static inline int bt_rl_set_prompt(const char *prompt)
+  * the handler armed; emulate that by reinstalling it after each line.
+  */
+ static rl_vcpfunc_t *bt_rl_linefunc;
++static bool bt_rl_line_ended;
+ 
+ static inline void bt_rl_line_wrapper(char *line)
+ {
+ 	rl_vcpfunc_t *func = bt_rl_linefunc;
++	bool erase = line && !*line && rl_erase_empty_line &&
++				isatty(fileno(rl_instream ? rl_instream : stdin));
+ 	int redisplays;
+ 	char *prompt;
+ 
+@@ -154,9 +174,29 @@ static inline void bt_rl_line_wrapper(char *line)
+ 	(rl_set_prompt)(prompt);
+ 	free(prompt);
+ 
++	/*
++	 * End of input: the handler redraws the prompt with "quit" and exits.
++	 * Clear what libedit left on the line (the prompt, or ^D) so the
++	 * prompt is drawn once.
++	 */
++	if (!line) {
++		fputs("\r\033[K", rl_outstream ? rl_outstream : stdout);
++		fflush(rl_outstream ? rl_outstream : stdout);
++	}
++
+ 	redisplays = bt_rl_redisplays;
+ 	func(line);
+ 
++	/*
++	 * libedit keeps the "quit" the handler inserted, and cannot empty its
++	 * buffer when the input is not a terminal. GNU readline has an empty
++	 * line by now: remember it, so the exit message does not redraw it.
++	 */
++	if (!line) {
++		bt_rl_line_ended = true;
++		return;
++	}
++
+ 	/* Still armed: the line handler did not remove it. */
+ 	if (bt_rl_linefunc != func)
+ 		return;
+@@ -164,6 +204,15 @@ static inline void bt_rl_line_wrapper(char *line)
+ 	/* A new line is being read: libedit never clears this in callback mode. */
+ 	RL_UNSETSTATE(RL_STATE_DONE);
+ 
++	/*
++	 * GNU readline honours rl_erase_empty_line, libedit does not: go back
++	 * to the line left by the empty input so the prompt is drawn over it.
++	 */
++	if (erase) {
++		fputs("\033[A\r\033[K", rl_outstream ? rl_outstream : stdout);
++		fflush(rl_outstream ? rl_outstream : stdout);
++	}
++
+ 	/* Show the prompt, unless the handler already redrew it. */
+ 	if (bt_rl_redisplays == redisplays)
+ 		rl_forced_update_display();
+@@ -185,6 +234,49 @@ static inline void bt_rl_callback_handler_remove(void)
+ #define rl_callback_handler_install(p, f) bt_rl_callback_handler_install(p, f)
+ #define rl_callback_handler_remove() bt_rl_callback_handler_remove()
+ 
++/*
++ * libedit's rl_crlf() only queues the newline in its own display buffer, so
++ * the terminal stays on the same line and the next prompt is drawn after
++ * the old one. Write it to the terminal, as GNU readline does.
++ */
++static inline int bt_rl_crlf(void)
++{
++	fputc('\n', rl_outstream ? rl_outstream : stdout);
++	fflush(rl_outstream ? rl_outstream : stdout);
++	return 0;
++}
++
++#define rl_crlf()	bt_rl_crlf()
++
++/*
++ * libedit's rl_message() redraws only what its own display buffer says has
++ * changed, so a shorter message leaves the old prompt on screen. Clear the
++ * line first.
++ */
++static inline int bt_rl_message(const char *format, ...)
++{
++	char msg[256];
++	va_list args;
++
++	va_start(args, format);
++	vsnprintf(msg, sizeof(msg), format, args);
++	va_end(args);
++
++	fputs("\r\033[K", rl_outstream ? rl_outstream : stdout);
++	fflush(rl_outstream ? rl_outstream : stdout);
++	rl_set_prompt(msg);
++	/* After the end of input the line is empty: only the message shows. */
++	if (bt_rl_line_ended) {
++		fputs(msg, rl_outstream ? rl_outstream : stdout);
++		fflush(rl_outstream ? rl_outstream : stdout);
++		return 0;
++	}
++	rl_forced_update_display();
++	return 0;
++}
++
++#define rl_message(...)	bt_rl_message(__VA_ARGS__)
++
+ /*
+  * When the input is not a terminal (commands piped in or read from a file),
+  * libedit's callback mode reads one character per call and starts every

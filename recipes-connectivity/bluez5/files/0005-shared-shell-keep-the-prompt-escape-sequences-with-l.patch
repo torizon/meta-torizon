@@ -1,0 +1,114 @@
+From f113354cdc6eff90dcfadd1d4dbbd975be8d934b Mon Sep 17 00:00:00 2001
+From: Matheus Rodrigues <matheus.rodrigues@toradex.com>
+Date: Tue, 1 Dec 2026 11:14:45 -0300
+Subject: [PATCH 5/6] shared/shell: keep the prompt escape sequences with
+ libedit
+
+libedit prints escape sequences only between the ignore markers, drops
+the ESC of any other one and loses one at the very end of the prompt,
+so the typed text takes the prompt colour and some prompts show a
+literal "[1;39m". Mark every sequence and move the trailing ones in
+front of the last visible character.
+
+Upstream-Status: Pending
+Signed-off-by: Matheus Rodrigues <matheus.rodrigues@toradex.com>
+---
+ src/shared/readline-compat.h | 85 ++++++++++++++++++++++++++++++++++++
+ 1 file changed, 85 insertions(+)
+
+diff --git a/src/shared/readline-compat.h b/src/shared/readline-compat.h
+index 066479c..bef5b30 100644
+--- a/src/shared/readline-compat.h
++++ b/src/shared/readline-compat.h
+@@ -43,6 +43,91 @@ static inline void bt_rl_redisplay(void)
+ 
+ #define rl_redisplay()	bt_rl_redisplay()
+ 
++/*
++ * libedit prints the escape sequences of a prompt only between the ignore
++ * markers, drops the ESC of any other one, and loses a sequence at the very
++ * end of the prompt (the colour reset after "[bluetoothctl]> "), so the
++ * typed text takes the prompt colour. Mark every escape sequence, and move
++ * the trailing ones in front of the last visible character.
++ */
++static inline int bt_rl_set_prompt(const char *prompt)
++{
++	size_t len = prompt ? strlen(prompt) : 0;
++	size_t i, nlit = 0, o = 0;
++	long lastvis = -1;
++	bool ignore = false;
++	char *out, *lit;
++	int ret;
++
++	out = malloc(3 * len + 3);
++	lit = malloc(len + 1);
++	if (!out || !lit) {
++		free(out);
++		free(lit);
++		return (rl_set_prompt)(prompt);
++	}
++
++	for (i = 0; i < len; i++) {
++		char c = prompt[i];
++
++		if (c == RL_PROMPT_START_IGNORE || c == RL_PROMPT_END_IGNORE) {
++			/* libedit stores both markers as START, as a toggle */
++			ignore = c == RL_PROMPT_START_IGNORE ? !ignore : false;
++			continue;
++		}
++
++		if (ignore) {
++			lit[nlit++] = c;
++			continue;
++		}
++
++		if (c == '\033') {
++			lit[nlit++] = c;
++			if (i + 1 < len && prompt[i + 1] == '[') {
++				lit[nlit++] = prompt[++i];
++				while (i + 1 < len) {
++					c = prompt[++i];
++					lit[nlit++] = c;
++					if (c >= 0x40 && c <= 0x7e)
++						break;
++				}
++			} else if (i + 1 < len) {
++				lit[nlit++] = prompt[++i];
++			}
++			continue;
++		}
++
++		if (nlit) {
++			out[o++] = RL_PROMPT_START_IGNORE;
++			memcpy(out + o, lit, nlit);
++			o += nlit;
++			out[o++] = RL_PROMPT_END_IGNORE;
++			nlit = 0;
++		}
++
++		/* Start of a character, not a UTF-8 continuation byte. */
++		if (((unsigned char) c & 0xc0) != 0x80)
++			lastvis = (long) o;
++		out[o++] = c;
++	}
++
++	if (nlit && lastvis >= 0) {
++		memmove(out + lastvis + nlit + 2, out + lastvis, o - lastvis);
++		out[lastvis] = RL_PROMPT_START_IGNORE;
++		memcpy(out + lastvis + 1, lit, nlit);
++		out[lastvis + nlit + 1] = RL_PROMPT_END_IGNORE;
++		o += nlit + 2;
++	}
++	out[o] = '\0';
++
++	ret = (rl_set_prompt)(out);
++	free(out);
++	free(lit);
++	return ret;
++}
++
++#define rl_set_prompt(p)	bt_rl_set_prompt(p)
++
+ /*
+  * libedit's rl_callback_read_char() turns its unbuffered (character at a
+  * time) mode off once a line is complete and only turns it back on after

@@ -12,6 +12,7 @@ RDEPENDS:packagegroup-core-full-cmdline-utils:remove = "\
     mc-shell \
     sed \
     tar \
+    time \
 "
 
 RDEPENDS:packagegroup-core-full-cmdline-multiuser:remove = "\

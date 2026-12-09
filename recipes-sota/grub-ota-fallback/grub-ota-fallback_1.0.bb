@@ -14,8 +14,6 @@ S = "${UNPACKDIR}"
 
 inherit systemd
 
-RDEPENDS:${PN} = "bash"
-
 SYSTEMD_SERVICE:${PN} = "grubenv-create.service"
 
 do_install() {

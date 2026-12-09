@@ -1,0 +1,55 @@
+# /etc/zshrc: read by interactive zsh shells, before ~/.zshrc.
+
+# Prompt like the one /etc/profile sets for sh: user@host:dir$, red for root.
+# Keep the prefix/suffix that systemd's profile.d/70-systemd-shell-extra.sh
+# adds from pam_systemd's shell.prompt.* credentials, with "%" made literal.
+if [[ $EUID -eq 0 ]]; then
+    PROMPT='%B%F{red}%n@%m%f%b:%B%F{blue}%~%f%b%(!.#.$) '
+else
+    PROMPT='%B%F{green}%n@%m%f%b:%B%F{blue}%~%f%b%(!.#.$) '
+fi
+PROMPT="${SHELL_PROMPT_PREFIX//\%/%%}$PROMPT${SHELL_PROMPT_SUFFIX//\%/%%}"
+
+HISTFILE=~/.zsh_history
+HISTSIZE=1000
+SAVEHIST=1000
+setopt append_history hist_ignore_dups interactive_comments
+
+# ls aliases, as ~/.bashrc used to set
+alias ls='ls --color=auto'
+alias ll='ls --color=auto -l'
+alias l='ls --color=auto -lA'
+
+# Emacs key bindings, plus Home/End/Delete/PageUp/PageDown, which bash read
+# from /etc/inputrc
+bindkey -e
+typeset -A key
+key[Home]=${terminfo[khome]}
+key[End]=${terminfo[kend]}
+key[Delete]=${terminfo[kdch1]}
+key[PageUp]=${terminfo[kpp]}
+key[PageDown]=${terminfo[knp]}
+[[ -n ${key[Home]} ]] && bindkey -- "${key[Home]}" beginning-of-line
+[[ -n ${key[End]} ]] && bindkey -- "${key[End]}" end-of-line
+[[ -n ${key[Delete]} ]] && bindkey -- "${key[Delete]}" delete-char
+[[ -n ${key[PageUp]} ]] && bindkey -- "${key[PageUp]}" history-beginning-search-backward
+[[ -n ${key[PageDown]} ]] && bindkey -- "${key[PageDown]}" history-beginning-search-forward
+# Sequences sent by common terminals that terminfo may not describe
+bindkey -- '\e[1~' beginning-of-line '\e[4~' end-of-line '\e[H' beginning-of-line \
+           '\e[F' end-of-line '\e[3~' delete-char \
+           '\eOH' beginning-of-line '\eOF' end-of-line
+# Ctrl-Left/Ctrl-Right move by word, as /etc/inputrc sets for readline
+bindkey -- '\e[1;5D' backward-word '\e[1;5C' forward-word
+# terminfo key codes are only valid in application mode
+if (( ${+terminfo[smkx]} && ${+terminfo[rmkx]} )); then
+    autoload -Uz add-zle-hook-widget
+    zle_application_mode_start() { echoti smkx }
+    zle_application_mode_stop() { echoti rmkx }
+    add-zle-hook-widget -Uz zle-line-init zle_application_mode_start
+    add-zle-hook-widget -Uz zle-line-finish zle_application_mode_stop
+fi
+
+# Tab completion; -i skips the check for insecure completion directories, as
+# all of them are owned by root on the read-only /usr
+autoload -Uz compinit
+compinit -i -d ~/.zcompdump

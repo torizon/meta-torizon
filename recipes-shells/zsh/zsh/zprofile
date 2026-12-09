@@ -1,0 +1,5 @@
+# /etc/zprofile: read by zsh login shells, before ~/.zprofile.
+
+# Use the same environment as sh login shells: PATH, umask and the
+# /etc/profile.d/*.sh snippets (written for sh, so read them in sh emulation).
+emulate sh -c '. /etc/profile'

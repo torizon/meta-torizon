@@ -21,7 +21,6 @@ RDEPENDS:${PN}:append = " systemd-conf"
 
 # /var is expected to be rw, so drop volatile-binds service files
 RDEPENDS:${PN}:remove = "volatile-binds"
-RDEPENDS:${PN} += "bash"
 
 DEF_FALLBACK_NTP_SERVERS = "time.cloudflare.com time1.google.com time2.google.com time3.google.com time4.google.com"
 
@@ -32,6 +31,11 @@ SOURCE_DATE_EPOCH = "${@get_source_date_epoch_value(d)}"
 EXTRA_OEMESON += ' \
 	-Dntp-servers="${DEF_FALLBACK_NTP_SERVERS}" \
 '
+
+# nss-systemd answers for root before nss-altfiles (/usr/lib/passwd), so its
+# built-in root entry decides root's shell (e.g. after "sudo -i"). Make it zsh,
+# the login shell of Torizon OS (bash is GPL-3.0-or-later).
+EXTRA_OEMESON += "-Ddefault-user-shell=/bin/zsh"
 
 PACKAGE_WRITE_DEPS:append = " ${@bb.utils.contains('DISTRO_FEATURES','systemd','systemd-systemctl-native','',d)}"
 pkg_postinst:${PN}:append () {

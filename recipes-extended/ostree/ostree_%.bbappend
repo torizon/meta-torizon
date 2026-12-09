@@ -14,6 +14,7 @@ SRC_URI:append = " \
     file://ostree-pending-reboot.path \
     file://ostree-repo-config.sh \
     file://ostree-repo-config.service \
+    file://_ostree \
 "
 
 # Disable PTEST for ostree as it requires options that are not enabled when
@@ -95,7 +96,13 @@ def get_rdeps(d):
 DEPENDS:append:class-target = " ${@get_deps(d)}"
 RDEPENDS:${PN}:append:class-target = " ${@get_rdeps(d)}"
 
+# ostree ships bash completion only; add a zsh one
+PACKAGE_BEFORE_PN += "${PN}-zsh-completion"
+FILES:${PN}-zsh-completion = "${datadir}/zsh/site-functions"
+
 do_install:append () {
+    install -d ${D}${datadir}/zsh/site-functions
+    install -m 0644 ${UNPACKDIR}/_ostree ${D}${datadir}/zsh/site-functions/_ostree
     install -d ${D}${systemd_system_unitdir}
     install -m 0644 ${UNPACKDIR}/ostree-pending-reboot.service ${D}${systemd_system_unitdir}
     install -m 0644 ${UNPACKDIR}/ostree-pending-reboot.path ${D}${systemd_system_unitdir}

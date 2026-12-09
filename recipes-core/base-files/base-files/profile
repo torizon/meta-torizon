@@ -8,12 +8,19 @@ EDITOR="vi"			# needed for packages like cron, git-commit
 # Add /sbin & co to $PATH for every user
 PATH=$PATH:/usr/local/sbin:/usr/sbin:/sbin
 
-# Set the prompt for bash and ash (no other shells known to be in use here)
+# Set the prompt. The escape sequences below are bash-only; other shells
+# (e.g. zsh in sh mode) would print them literally, so they get a POSIX one.
 if [ -n "$PS1" ]; then
-	if [ $(id -u) -eq 0 ]; then
-		PS1='\[\033[01;31m\]\u@\h\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ '
+	if [ -n "${BASH_VERSION-}" ]; then
+		if [ $(id -u) -eq 0 ]; then
+			PS1='\[\033[01;31m\]\u@\h\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ '
+		else
+			PS1='\[\033[01;32m\]\u@\h\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ '
+		fi
+	elif [ $(id -u) -eq 0 ]; then
+		PS1='# '
 	else
-		PS1='\[\033[01;32m\]\u@\h\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ '
+		PS1='$ '
 	fi
 fi
 

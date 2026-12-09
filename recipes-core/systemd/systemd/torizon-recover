@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/sh
 
 # make sure links for storage devices are available for a proper fw_printenv usage
 udevadm settle -t 30
@@ -12,4 +12,4 @@ if [ "$UPGRADE_AVAILABLE" = "1" ]; then
 fi
 
 # Otherwise execute default command
-/usr/lib/systemd/systemd-sulogin-shell $1
+/usr/lib/systemd/systemd-sulogin-shell "$1"

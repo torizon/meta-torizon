@@ -1,0 +1,5 @@
+# /etc/zshenv: read by every zsh, interactive or not, before ~/.zshenv.
+
+# Do not start the interactive first-run wizard (zsh-newuser-install) for
+# users without ~/.zshrc: /etc/zshrc provides the defaults.
+zsh-newuser-install() { :; }

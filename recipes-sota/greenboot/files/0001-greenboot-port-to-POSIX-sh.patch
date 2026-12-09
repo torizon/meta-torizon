@@ -1,0 +1,147 @@
+From: Guilherme Freire <guilherme.almeida@toradex.com>
+Subject: [PATCH] greenboot: port to POSIX sh
+
+Torizon OS does not ship bash (GPL-3.0-or-later), so run greenboot and its
+health check scripts with /bin/sh:
+
+- Use #!/bin/sh and sh-compatible syntax: newline-separated lists instead
+  of arrays, [ ] instead of [[ ]], no "function" keyword or pipefail.
+- greenboot.conf sets DISABLED_HEALTHCHECKS with bash array syntax, which
+  sh cannot source. Read that variable with awk instead, keeping the
+  bash semantics that matter for it: "=(...)" and "+=(...)", quoted
+  names with spaces and backslash escapes. Other bash syntax (variable
+  expansion, command substitution) is not evaluated.
+- Run the health check, green and red scripts with sh instead of bash.
+
+Upstream-Status: Inappropriate [Torizon OS specific: no bash in the image]
+Signed-off-by: Guilherme Freire <guilherme.almeida@toradex.com>
+---
+--- a/usr/libexec/greenboot/greenboot
++++ b/usr/libexec/greenboot/greenboot
+@@ -1,27 +1,64 @@
+-#!/bin/bash
+-set -euo pipefail
+-IFS=$'\n\t'
++#!/bin/sh
++set -eu
++# Split words on newline and tab only, as the bash version did.
++IFS='
++	'
+ LC_ALL=C
+ 
+-SCRIPTS_CHECK_PATHS=("/usr/lib/greenboot/check" "/etc/greenboot/check")
+-SCRIPTS_GREEN_PATHS=("/usr/lib/greenboot/green.d" "/etc/greenboot/green.d")
+-SCRIPTS_RED_PATHS=("/usr/lib/greenboot/red.d" "/etc/greenboot/red.d")
++SCRIPTS_CHECK_PATHS="/usr/lib/greenboot/check
++/etc/greenboot/check"
++SCRIPTS_GREEN_PATHS="/usr/lib/greenboot/green.d
++/etc/greenboot/green.d"
++SCRIPTS_RED_PATHS="/usr/lib/greenboot/red.d
++/etc/greenboot/red.d"
+ 
++# greenboot.conf uses bash array syntax (DISABLED_HEALTHCHECKS=(...)), so it
++# cannot be sourced by sh. It is only read here for DISABLED_HEALTHCHECKS,
++# which becomes a newline-separated list. Both "=(...)" and "+=(...)" are
++# handled, as are quoted names and backslash escapes. As with sourcing, the
++# last "=" assignment wins and "+=" appends to it.
++DISABLED_HEALTHCHECKS=""
+ source_configuration_file() {
+     greenboot_configuration_file=/etc/greenboot/greenboot.conf
+     if test -f "$greenboot_configuration_file"; then
+-	# shellcheck source=/etc/greenboot/greenboot.conf
+-        source $greenboot_configuration_file
++        DISABLED_HEALTHCHECKS=$(awk '
++            function add() { if (intok) item[++n] = tok; tok = ""; intok = 0 }
++            {
++                line = $0; i = 1
++                if (!inlist) {
++                    if (!match(line, /^[ \t]*DISABLED_HEALTHCHECKS\+?=\(/))
++                        next
++                    if (substr(line, RLENGTH - 2, 1) != "+") n = 0
++                    inlist = 1; i = RLENGTH + 1
++                }
++                for (; i <= length(line); i++) {
++                    c = substr(line, i, 1)
++                    if (q != "") {
++                        if (c == q) q = ""
++                        else if (q == "\"" && c == "\\" && i < length(line)) tok = tok substr(line, ++i, 1)
++                        else tok = tok c
++                    } else if (c == "\"" || c == "\047") { q = c; intok = 1 }
++                    else if (c == "\\" && i < length(line)) { tok = tok substr(line, ++i, 1); intok = 1 }
++                    else if (c == " " || c == "\t") add()
++                    else if (c == "#" && !intok) break
++                    else if (c == ")") { add(); inlist = 0; break }
++                    else { tok = tok c; intok = 1 }
++                }
++                if (q != "") tok = tok "\n"
++                else if (inlist) add()
++            }
++            END { for (i = 1; i <= n; i++) print item[i] }
++        ' "$greenboot_configuration_file")
+     fi
+ }
+ 
+ source_configuration_file
+-function is_disabled {
++is_disabled() {
+     healthcheck=$1
+-    for disabled_healthcheck in "${DISABLED_HEALTHCHECKS[@]}"; do
+-      if [ "${healthcheck}" == "${disabled_healthcheck}" ]; then
+-	    return 0
+-	fi
++    for disabled_healthcheck in $DISABLED_HEALTHCHECKS; do
++      if [ "${healthcheck}" = "${disabled_healthcheck}" ]; then
++		    return 0
++		fi
+     done
+     return 1
+ }
+@@ -33,13 +70,13 @@ script_runner () {
+   local required_hc_failed=false
+   echo "$start_msg"
+   for script in $(find "$scripts_dir" -name '*.sh' | sort); do
+-    if [[ "$required_hc_failed" == true && "$mode" == "strict" ]]; then
++    if [ "$required_hc_failed" = true ] && [ "$mode" = "strict" ]; then
+       echo "<5>'$(basename "$script")' was skipped due to a previous failure"
+     elif is_disabled "$(basename "$script")"; then
+       echo "<5>'$(basename "$script")' was skipped, as specified in config"
+     else
+       local return_code=0
+-      systemd-cat -t "$(basename "$script")" bash "$script" || return_code=$?
++      systemd-cat -t "$(basename "$script")" sh "$script" || return_code=$?
+       if [ $return_code -ne 0 ]; then
+         local failure_msg
+         failure_msg="Script '$(basename "$script")' FAILURE (exit code '$return_code')"
+@@ -57,13 +94,13 @@ script_runner () {
+     fi
+   done
+ 
+-  [[ $required_hc_failed == false ]]
++  [ "$required_hc_failed" = false ]
+ }
+ 
+-case "$1" in
++case "${1-}" in
+   "check")
+     return_code=0
+-    for health_check_path in "${SCRIPTS_CHECK_PATHS[@]}"; do
++    for health_check_path in $SCRIPTS_CHECK_PATHS; do
+       script_runner "$health_check_path/required.d" "strict" "Running Required Health Check Scripts..." || {
+         return_code=1
+         break
+@@ -74,13 +111,13 @@ case "$1" in
+     ;;
+   "green")
+     echo "<5>Boot Status is GREEN - Health Check SUCCESS"
+-    for green_path in "${SCRIPTS_GREEN_PATHS[@]}"; do
++    for green_path in $SCRIPTS_GREEN_PATHS; do
+         script_runner "$green_path" "relaxed" "Running Green Scripts..."
+     done
+     ;;
+   "red")
+     echo "<0>Boot Status is RED - Health Check FAILURE!"
+-    for red_path in "${SCRIPTS_RED_PATHS[@]}"; do
++    for red_path in $SCRIPTS_RED_PATHS; do
+         script_runner "$red_path" "relaxed" "Running Red Scripts..."
+     done
+     ;;

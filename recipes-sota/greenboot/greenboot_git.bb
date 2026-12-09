@@ -10,6 +10,7 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=1803fa9c2c3ce8cb06b4861d75310742"
 
 SRC_URI = "\
     git://github.com/fedora-iot/greenboot.git;branch=main;protocol=https \
+    file://0001-greenboot-port-to-POSIX-sh.patch \
     file://greenboot.target \
     file://greenboot-status \
     file://redboot-auto-reboot \
@@ -21,8 +22,6 @@ SRC_URI = "\
 
 SRCREV = "0777806c88ed4f806484bc9d36d198a667576b6f"
 PV = "0.15.9+git${SRCPV}"
-
-RDEPENDS:${PN} = "bash"
 
 FILES:${PN} += "${systemd_system_unitdir}/greenboot-task-runner.service.d"
 

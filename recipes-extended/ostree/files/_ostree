@@ -1,0 +1,79 @@
+#compdef ostree
+
+# ostree ships bash completion only. This builds the completion from ostree's
+# own --help output, so it follows the installed version: commands,
+# subcommands and options at every level, refs and remotes as arguments.
+
+# Print "name:description" for the subcommands of "ostree $@".
+(( $+functions[_ostree_subcommands] )) ||
+_ostree_subcommands() {
+    _call_program commands ostree "$@" --help 2>/dev/null |
+        sed -n '/[Cc]ommands:$/,/^$/s/^  \([a-z][a-z0-9-]*\)  *\(.*\)$/\1:\2/p'
+}
+
+# Print "option:description" for the options of "ostree $@". The value
+# placeholder (e.g. PATH, NAME=VALUE, "dir=PATH or tar=TARFILE") runs up to the
+# two or more spaces that separate it from the description.
+(( $+functions[_ostree_options] )) ||
+_ostree_options() {
+    _call_program options ostree "$@" --help 2>/dev/null |
+        sed -n 's/^  \(-[A-Za-z], \)\{0,1\}\(--[A-Za-z0-9-]*=\{0,1\}\)[^ ]*\( [^ ][^ ]*\)*   *\(.*\)$/\2:\4/p'
+}
+
+_ostree() {
+    local -a cmdpath subcmds opts repoopt
+    local i word
+
+    # Follow the command words already typed (e.g. "admin", then "status").
+    subcmds=(${(f)"$(_ostree_subcommands)"})
+    for (( i = 2; i < CURRENT; i++ )); do
+        word=$words[i]
+        # Pass --repo=PATH on to the commands listing refs and remotes
+        [[ $word == --repo=* ]] && repoopt=(${(Q)word})
+        [[ $word == -* ]] && continue
+        (( ${subcmds[(I)${word}:*]} )) || break
+        cmdpath+=($word)
+        subcmds=(${(f)"$(_ostree_subcommands $cmdpath)"})
+    done
+
+    # Value of an option such as --sysroot=PATH or --repo=PATH.
+    if compset -P '--*='; then
+        _files
+        return
+    fi
+
+    if [[ $PREFIX == -* ]]; then
+        opts=(${(f)"$(_ostree_options $cmdpath)"})
+        # Options taking a value end in "=": no space after them.
+        local -a valopts=(${(M)opts:#*=:*}) flagopts=(${opts:#*=:*})
+        _describe -t options 'ostree option' valopts -S '' -- flagopts
+        return
+    fi
+
+    # Still at a level with subcommands and no other argument given yet.
+    if (( $#subcmds )) && (( i == CURRENT )); then
+        _describe -t commands 'ostree command' subcmds
+        return
+    fi
+
+    case ${(j: :)cmdpath} in
+        (remote\ (delete|show-url|refs|summary|list-cookies|add-cookie|delete-cookie)|pull)
+            local -a remotes
+            remotes=(${(f)"$(_call_program remotes ostree $repoopt remote list 2>/dev/null)"})
+            _describe -t remotes 'remote' remotes
+            ;;
+        (cat|checkout|diff|export|log|ls|reset|rev-parse|show|admin\ (deploy|switch))
+            local -a refs
+            refs=(${(f)"$(_call_program refs ostree $repoopt refs 2>/dev/null)"})
+            _alternative "refs:ref:compadd -a refs" 'files:file:_files'
+            ;;
+        (admin\ pin)
+            _values 'deployment' booted pending rollback
+            ;;
+        (*)
+            _files
+            ;;
+    esac
+}
+
+_ostree "$@"

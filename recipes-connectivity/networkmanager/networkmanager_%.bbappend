@@ -13,6 +13,10 @@ PACKAGECONFIG:append = " libedit"
 
 PACKAGECONFIG:remove = "dnsmasq"
 
+# The ifupdown plugin (Debian /etc/network/interfaces) is not used in Torizon
+# OS, and it makes the daemon depend on bash (GPL-3.0-or-later)
+PACKAGECONFIG:remove = "ifupdown"
+
 PACKAGECONFIG:append = " modemmanager ppp"
 
 NET_NAME = "ethernet"

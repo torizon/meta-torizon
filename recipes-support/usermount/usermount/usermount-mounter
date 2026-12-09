@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/sh
 
 # wait for udev to settle before sending commands to udisks2
 udevadm settle

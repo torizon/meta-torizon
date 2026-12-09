@@ -1,36 +1,38 @@
-#!/bin/bash
+#!/bin/sh
 set -eu
-IFS=$'\n\t'
+IFS=$(printf '\n\t')
 
+nl='
+'
 status=""
 
 # healthcheck logs from current boot
 healthcheck_info="$(journalctl -u greenboot-healthcheck.service -p 2 -b -0 -o cat)"||""
 if [ -n "$healthcheck_info" ]; then
-    status+="$healthcheck_info"$'\n'
+    status="${status}$healthcheck_info${nl}"
 fi
 
 if [ "$(systemctl is-active boot-complete.target)" = "active" ]; then
     # greenboot logs (post healthchecks) from current boot
     greenboot_runner_info="$(journalctl -u greenboot-task-runner.service -p 5 -b -0 -o cat)"||""
     if [ -n "$greenboot_runner_info" ]; then
-        status+="$greenboot_runner_info"$'\n'
+        status="${status}$greenboot_runner_info${nl}"
     fi
 else
     # redboot logs (post healthchecks) from current boot
     redboot_runner_info="$(journalctl -u redboot-task-runner.service -p 0 -b -0 -o cat)"||""
     if [ -n "$redboot_runner_info" ]; then
-        status+="$redboot_runner_info"$'\n'
+        status="${status}$redboot_runner_info${nl}"
     fi
     # redboot-auto-reboot.service logs (post redboot-task-runner.service) from current boot
     redboot_reboot_info="$(journalctl -u redboot-auto-reboot.service -p 1 -b -0 -o cat)"||""
     if [ -n "$redboot_reboot_info" ]; then
-        status+="$redboot_reboot_info"$'\n'
+        status="${status}$redboot_reboot_info${nl}"
     fi
 fi
 
 if [ -z "$status" ]; then
-    status=$'WARNING: No greenboot logs were found!\n'
+    status="WARNING: No greenboot logs were found!${nl}"
 fi
 
-echo -n "$status" | tee /run/boot-status
+printf '%s' "$status" | tee /run/boot-status

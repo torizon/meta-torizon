@@ -7,8 +7,6 @@ SRC_URI:append = " \
     file://chrome.json \
 "
 
-inherit bash-completion
-
 # Prefer docker.service instead of docker.socket as this is a critical service
 SYSTEMD_SERVICE:${PN} = "${@bb.utils.contains('DISTRO_FEATURES','systemd','docker.service','',d)}"
 
@@ -26,10 +24,9 @@ do_install:append() {
         install -m 0644 ${UNPACKDIR}/chrome.json ${D}${sysconfdir}/docker/seccomp/chrome.json
     fi
 
-    COMPLETION_DIR=${D}${datadir}/bash-completion/completions
-    install -d ${COMPLETION_DIR}
-    install -m 0644 ${S}/cli/contrib/completion/bash/docker ${COMPLETION_DIR}
+    install -d ${D}${datadir}/zsh/site-functions
+    install -m 0644 ${S}/cli/contrib/completion/zsh/_docker ${D}${datadir}/zsh/site-functions/_docker
 }
 
-FILES:${PN} += "${libdir}/docker"
+FILES:${PN} += "${libdir}/docker ${datadir}/zsh/site-functions"
 

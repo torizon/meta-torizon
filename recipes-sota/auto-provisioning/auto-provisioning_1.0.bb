@@ -11,7 +11,7 @@ SRC_URI = " \
 
 S = "${UNPACKDIR}"
 
-RDEPENDS:${PN} = "bash jq"
+RDEPENDS:${PN} = "jq"
 
 inherit allarch systemd
 

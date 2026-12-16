@@ -15,9 +15,17 @@ do_install_basefilesissue () {
 }
 
 # Shipped here rather than by readline, which may not be in the image:
-# bash reads /etc/inputrc too (Home/End/Delete key bindings)
+# programs using readline or libedit read /etc/inputrc (Home/End/Delete key
+# bindings). zsh does not: /etc/zshrc sets the same bindings.
 SRC_URI:append = " file://inputrc"
 do_install:append () {
 	install -m 0644 ${UNPACKDIR}/inputrc ${D}${sysconfdir}/inputrc
 }
 CONFFILES:${PN} += "${sysconfdir}/inputrc"
+
+# Login shells are zsh, which does not read ~/.bashrc, and /etc/profile
+# already sets the umask, so do not give new users a .bashrc. ~/.profile
+# only sources ~/.bashrc if it exists.
+do_install:append () {
+	rm -f ${D}${sysconfdir}/skel/.bashrc
+}

@@ -1,15 +1,15 @@
-#!/bin/bash
+#!/bin/sh
 
 LOGDIR="/var/lib/rollback-manager"
 LOGFILE="$LOGDIR/rollback.log"
 
 log_to_console() {
-    echo "$@"
-    echo "<1>$@" > /dev/kmsg
+    printf '%s\n' "$*"
+    printf '<1>%s\n' "$*" > /dev/kmsg
 }
 
 run_and_log() {
-    echo "# $@"
+    echo "# $*"
     $@
     echo
 }
@@ -19,7 +19,7 @@ log_rollback_info() {
 
     mkdir -p "$LOGDIR"
 
-    echo -e "Rollback triggered! Please check the output of the commands below for more information.\n" > "$LOGFILE"
+    printf "Rollback triggered! Please check the output of the commands below for more information.\n\n" > "$LOGFILE"
 
     run_and_log "date" >> "$LOGFILE"
     run_and_log "uname -a" >> "$LOGFILE"

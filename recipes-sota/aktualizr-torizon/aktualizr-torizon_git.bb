@@ -21,7 +21,7 @@ SRCREV:use-head-next = "${AUTOREV}"
 PV = "1.0+git${SRCPV}"
 
 DEPENDS = "boost curl openssl libarchive libsodium sqlite3 asn1c-native ostree"
-RDEPENDS:${PN}:class-target = "aktualizr-hwid lshw bash aktualizr-default-sec aktualizr-polling-interval aktualizr-reboot aktualizr-rollback greenboot"
+RDEPENDS:${PN}:class-target = "aktualizr-hwid lshw aktualizr-default-sec aktualizr-polling-interval aktualizr-reboot aktualizr-rollback greenboot"
 
 inherit cmake pkgconfig systemd python3native
 

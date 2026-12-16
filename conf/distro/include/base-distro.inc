@@ -35,6 +35,12 @@ IMAGE_BOOT_FILES = ""
 IMAGE_BOOT_FILES_REMOVE:sota = "boot.scr-${MACHINE};boot.scr overlays.txt overlays/*;overlays/"
 
 DISTRO_FEATURES:append = " virtualization stateless-system apparmor polkit"
+
+# aa-decode is a bash script (GPL-3.0-or-later) that only decodes hex-encoded
+# strings in audit logs; it also pulls bash into the initramfs. Set here
+# rather than in a bbappend, as meta-security is not in every BSP's layers.
+PACKAGECONFIG:remove:pn-apparmor = "aa-decode"
+
 DISTRO_FEATURES_REMOVE ?= "3g alsa irda pcmcia nfc ldconfig pulseaudio wayland x11 ptest multiarch vulkan"
 DISTRO_FEATURES:remove = "${DISTRO_FEATURES_REMOVE}"
 

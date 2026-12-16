@@ -6,10 +6,9 @@ VIRTUAL-RUNTIME_container_runtime = "crun"
 PACKAGECONFIG:append = " ${@bb.utils.contains('MACHINE_FEATURES', 'qemu-usermode', 'completion', '', d)}"
 DEPENDS:append = " ${@bb.utils.contains('MACHINE_FEATURES', 'qemu-usermode', 'qemu-native', '', d)}"
 
-inherit qemu bash-completion
+inherit qemu
 
 QEMU_OPTIONS = ""
-ALLOW_EMPTY:${PN}-bash-completion = "1"
 
 do_install:append () {
 	if ${@bb.utils.contains('PACKAGECONFIG', 'docker', 'true', 'false', d)}; then
@@ -39,12 +38,14 @@ do_install:append () {
 $qemu_binary "\$@"
 EOF
 		chmod +x ${S}/podman-qemuwrapper
-		${S}/podman-qemuwrapper ./bin/podman completion bash > ${B}/podman-bash-completion
-		install -d ${D}${datadir}/bash-completion/completions
-		install -m 0644 ${B}/podman-bash-completion ${D}${datadir}/bash-completion/completions/podman
+		${S}/podman-qemuwrapper ./bin/podman completion zsh > ${B}/podman-zsh-completion
+		install -d ${D}${datadir}/zsh/site-functions
+		install -m 0644 ${B}/podman-zsh-completion ${D}${datadir}/zsh/site-functions/_podman
 		if ${@bb.utils.contains('PACKAGECONFIG', 'docker', 'true', 'false', d)}; then
-			sed "s/podman/docker/g" ${B}/podman-bash-completion > ${B}/docker-bash-completion
-			install -m 0644 ${B}/docker-bash-completion ${D}${datadir}/bash-completion/completions/docker
+			sed "s/podman/docker/g" ${B}/podman-zsh-completion > ${B}/docker-zsh-completion
+			install -m 0644 ${B}/docker-zsh-completion ${D}${datadir}/zsh/site-functions/_docker
 		fi
 	fi
 }
+
+FILES:${PN} += "${datadir}/zsh/site-functions"

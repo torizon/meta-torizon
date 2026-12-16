@@ -1,4 +1,5 @@
 RDEPENDS:packagegroup-core-full-cmdline-utils:remove = "\
+    bash \
     bc \
     coreutils \
     cpio \

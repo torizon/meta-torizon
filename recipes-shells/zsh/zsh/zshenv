@@ -1,0 +1,12 @@
+# /etc/zshenv: read by every zsh, interactive or not, before ~/.zshenv.
+
+# Do not start the interactive first-run wizard (zsh-newuser-install) for
+# users without ~/.zshrc: /etc/zshrc provides the defaults.
+zsh-newuser-install() { :; }
+
+# Commands passed with -c by other programs ("ssh host cmd", "su -c",
+# "sudo -i cmd") are parsed as sh, as they were on Torizon OS 7. Interactive
+# shells and zsh scripts stay native zsh.
+if [[ -n ${ZSH_EXECUTION_STRING-} && ! -o interactive ]]; then
+    emulate sh
+fi

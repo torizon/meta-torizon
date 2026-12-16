@@ -5,7 +5,9 @@ DESCRIPTION:append:experimental = " This release is not a officially supported \
 build of Torizon OS, and is labeled experimental because of limited hardware \
 constraints such as storage or memory, or include software we are still evaluating."
 
-IMAGE_FEATURES += "ssh-server-openssh bash-completion-pkgs"
+# zsh-completion-pkgs installs the ${PN}-zsh-completion packages (systemctl,
+# journalctl, ostree, ...) of the packages in the image
+IMAGE_FEATURES += "ssh-server-openssh zsh-completion-pkgs"
 
 # Enough free space for a full image update
 IMAGE_OVERHEAD_FACTOR = "2.3"
@@ -61,6 +63,7 @@ CORE_IMAGE_BASE_INSTALL:append = " \
     vim-tiny \
     wireguard-tools \
     zram \
+    zsh \
 "
 
 # Packages normally installed via RRECOMMENDS that should be dropped to avoid

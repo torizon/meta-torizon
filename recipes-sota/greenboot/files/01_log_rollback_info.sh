@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/sh
 
 . /usr/libexec/greenboot/greenboot-logs
 
@@ -10,7 +10,7 @@ elif ls /boot/loader/entries/*+0-*.conf >/dev/null 2>&1; then
 fi
 
 # if we are in the rollback state, warn the user
-if [ "$ROLLBACK" == "1" ]; then
+if [ "$ROLLBACK" = "1" ]; then
     log_to_console "The last update failed and you are in a rollback state."
     if [ -e "$LOGFILE" ]; then
         log_to_console "Please check the logs in $LOGFILE for more information."

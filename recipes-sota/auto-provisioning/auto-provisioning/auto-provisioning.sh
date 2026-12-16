@@ -1,6 +1,4 @@
-#!/bin/bash
-
-set -o pipefail
+#!/bin/sh
 
 SOTA_BASE_DIR="/var/sota"
 SOTA_CRED_DIR="$SOTA_BASE_DIR/import"
@@ -28,6 +26,15 @@ log_error() {
 exit_error() {
     log_error "$@"
     exit 1
+}
+
+# is_function NAME: true if NAME is a shell function (e.g. defined by the
+# overrides script). dash/zsh print "is a shell function", busybox "is a function".
+is_function() {
+    case "$(type "$1" 2>/dev/null)" in
+        *function*) return 0 ;;
+    esac
+    return 1
 }
 
 exit_ok() {
@@ -103,7 +110,7 @@ register_device() {
     local http_code post_data
 
     # get_device_id() can be optionally defined in a user-defined overrides script.
-    if [ "$(type -t get_device_id)" = "function" ]; then
+    if is_function get_device_id; then
         if ! device_id=$(get_device_id); then
             exit_error "get_device_id returned an error ($?); aborting device registration"
         fi
@@ -112,7 +119,7 @@ register_device() {
     fi
 
     # get_device_name() can be optionally defined in a user-defined overrides script.
-    if [ "$(type -t get_device_name)" = "function" ]; then
+    if is_function get_device_name; then
         if ! device_name=$(get_device_name); then
             exit_error "get_device_name returned an error ($?); aborting device registration"
         fi
@@ -223,11 +230,13 @@ main() {
 for ovrdir in /etc/sota /usr/lib/sota; do
     ovrscript="${ovrdir}/auto-provisioning-overrides.sh"
     if [ -f "${ovrscript}" ]; then
-        if [[ "$(stat -c '%U' "${ovrscript}")" == "root" ]] && \
-           [[ "$(stat -c '%A' "${ovrscript}")" =~ ^-....-..-.$ ]]; then
+        perms="$(stat -c '%A' "${ovrscript}")"
+        # Owned by root, and neither group- nor other-writable: -????-??-?
+        case "$perms" in -????-??-?) perms_ok=1 ;; *) perms_ok=0 ;; esac
+        if [ "$(stat -c '%U' "${ovrscript}")" = "root" ] && [ "$perms_ok" = "1" ]; then
             log "Sourcing ${ovrscript}"
             # shellcheck disable=SC1090
-            source "${ovrscript}"
+            . "${ovrscript}"
         else
             log_error "Refusing to source ${ovrscript}:" \
                       "script is writable by users other than root or is not owned by root."

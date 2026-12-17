@@ -62,6 +62,13 @@ require recipes-extended/ostree/gen-cfs-keys.inc
 generate_cfs_keys[lockfiles] += "${DEPLOY_DIR_IMAGE}/cfskeys.lock"
 generate_cfs_keys() {
     gen_cfs_keys
+    # ostree reads only the first line of the key file, so hand it a
+    # single-line copy: key files written by plain 'base64' are wrapped.
+    (umask 077 && tr -d '[:space:]' < "${CFS_SIGN_KEYDIR}/${CFS_SIGN_KEYNAME}.sec" > "${WORKDIR}/cfs-sign.sec")
+}
+
+remove_cfs_sign_key() {
+    rm -f "${WORKDIR}/cfs-sign.sec"
 }
 
 CFS_OSTREECOMMIT_PREFUNCS_COND ?= " generate_cfs_keys"
@@ -105,10 +112,12 @@ python() {
 
 EXTRA_OSTREE_COMMIT:append:cfs-signed = "\
     --generate-composefs-metadata \
-    --sign-from-file=${CFS_SIGN_KEYDIR}/${CFS_SIGN_KEYNAME}.sec \
+    --sign-from-file=${WORKDIR}/cfs-sign.sec \
     --sign-type=ed25519 \
 "
 
+# Remove the key copy before generate_diff_file: postfuncs stop at the first failure
+do_image_ostreecommit[postfuncs] =+ "${@'remove_cfs_sign_key ' if 'cfs-signed' in d.getVar('OVERRIDES').split(':') else ''}"
 do_image_ostreecommit[postfuncs] += " generate_diff_file"
 generate_diff_file[lockfiles] += "${OSTREE_REPO}/ostree.lock"
 

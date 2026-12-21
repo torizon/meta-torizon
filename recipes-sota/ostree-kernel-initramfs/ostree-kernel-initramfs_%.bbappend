@@ -23,6 +23,10 @@ OSTREE_FIT_OVERLAYS_PREFIX ?= "${@(d.getVar('KERNEL_DTB_PREFIX') or '').replace(
 # the boot script see KERNEL_IMAGETYPE = "fitImage": package that FIT image here too, not the plain kernel.
 inherit ${@'tdx-kernel-fit-boot' if bb.utils.to_boolean(d.getVar('TDX_KERNEL_FIT')) else ''}
 
+# meta-ti adds kernel-fit-extra-artifacts to KERNEL_CLASSES for every K3 SoC, which makes the base recipe take
+# the kernel for a FIT image, install an empty initramfs placeholder and no devicetrees: keep it only when booting a FIT image.
+KERNEL_CLASSES:remove = "${@'' if d.getVar('KERNEL_IMAGETYPE') == 'fitImage' else 'kernel-fit-extra-artifacts'}"
+
 do_install:append () {
     if [ ${@ oe.types.boolean('${OSTREE_DEPLOY_DEVICETREE}')} = True ]; then
         # Overlays built during kernel compilation go in dtb/overlays/

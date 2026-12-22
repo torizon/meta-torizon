@@ -42,3 +42,10 @@ IMAGE_ROOTFS_EXTRA_SPACE = "0"
 IMAGE_OVERHEAD_FACTOR = "1.0"
 
 BAD_RECOMMENDATIONS += "busybox-syslog"
+
+# libsystemd-shared recommends apparmor through its .note.dlopen metadata
+# (OE-core dlopen-deps.inc). Nothing in the initramfs loads AppArmor, but the
+# package drags in python3 and grows the image from ~13 to ~29 MiB, which
+# overflows the 32 MiB the boot script leaves between the FIT image and the
+# ramdisk load address on signed builds ("Error: ramdisk overwritten").
+BAD_RECOMMENDATIONS += "apparmor"

@@ -50,6 +50,8 @@ dmaheap:x:106:
 fastrpc:x:107:
 ptest:x:529:
 empower:x:533:
+nvsciipc2:x:978:
+nvsciipc:x:979:
 systemd-coredump:x:980:
 teeclnt:x:982:
 tss:x:983:

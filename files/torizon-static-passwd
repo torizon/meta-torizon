@@ -19,6 +19,7 @@ ptest:x:529:529::/:/bin/nologin
 nvsciipc2:x:978:978::/nonexistent:/sbin/nologin
 nvsciipc:x:979:979::/nonexistent:/sbin/nologin
 systemd-coredump:x:980:980::/:/bin/nologin
+rac:x:970:970::/home/rac:/bin/sh
 tss:x:983:983::/var/lib/tpm:/bin/false
 distcc:x:986:65534::/:/bin/nologin
 avahi:x:987:989::/run/avahi-daemon:/bin/false

@@ -53,6 +53,7 @@ empower:x:533:
 nvsciipc2:x:978:
 nvsciipc:x:979:
 systemd-coredump:x:980:
+rac:x:970:
 teeclnt:x:982:
 tss:x:983:
 systemd-bus-proxy:x:984:

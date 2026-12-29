@@ -75,10 +75,10 @@ TOS_SECBOOT_REQUIRED_BOOTARGS_COMMON ?= "root=LABEL=otaroot rootfstype=ext4 ${OS
 # Per-machine default bootargs for Torizon OS:
 TOS_SECBOOT_REQUIRED_BOOTARGS_DEFAULT ?= "${TOS_SECBOOT_REQUIRED_BOOTARGS_COMMON}"
 # Bootargs for Torizon OS; users of Torizon OS should override this one rather than
-# TDX_SECBOOT_REQUIRED_BOOTARGS:
+# TDX_UBOOT_HARDENING_REQUIRED_BOOTARGS:
 TOS_SECBOOT_REQUIRED_BOOTARGS ?= "${TOS_SECBOOT_REQUIRED_BOOTARGS_DEFAULT}"
 # Override BSP configuration when tdx-signed is in use:
-TDX_SECBOOT_REQUIRED_BOOTARGS:tdx-signed = "${TOS_SECBOOT_REQUIRED_BOOTARGS}"
+TDX_UBOOT_HARDENING_REQUIRED_BOOTARGS:tdx-signed = "${TOS_SECBOOT_REQUIRED_BOOTARGS}"
 
 # Export some extra build information (takes place if class image-buildinfo is used).
 TDX_SIGNING_CLASS ?= ""

@@ -37,27 +37,6 @@ EXTRA_OEMESON += ' \
 # the login shell of Torizon OS (bash is GPL-3.0-or-later).
 EXTRA_OEMESON += "-Ddefault-user-shell=/bin/zsh"
 
-PACKAGE_WRITE_DEPS:append = " ${@bb.utils.contains('DISTRO_FEATURES','systemd','systemd-systemctl-native','',d)}"
-pkg_postinst:${PN}:append () {
-	if ${@bb.utils.contains('DISTRO_FEATURES','systemd','true','false',d)}; then
-		if [ -n "$D" ]; then
-			OPTS="--root=$D"
-		fi
-		# Disable reboot when Ctrl+Alt+Del is pressed on a USB keyboard
-		systemctl $OPTS mask ctrl-alt-del.target
-	fi
-}
-
-pkg_postinst:${PN}-networkd:append () {
-	if ${@bb.utils.contains('DISTRO_FEATURES','systemd','true','false',d)}; then
-		if [ -n "$D" ]; then
-			OPTS="--root=$D"
-		fi
-		# Disable systemd-networkd-wait-online.service to avoid long boot times when networking is unplugged
-		systemctl $OPTS disable systemd-networkd-wait-online.service
-	fi
-}
-
 # This allows for udevd automounting with mounts accessible to all.
 do_configure:prepend() {
     sed -i '/PrivateMounts=yes/d' ${S}/units/systemd-udevd.service.in

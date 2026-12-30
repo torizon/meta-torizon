@@ -294,6 +294,25 @@ GEN_BOOTLOADER_OTA_FILES_DEPENDS ?= "\
     ${@'virtual/bootloader:do_deploy' if d.getVar('OSTREE_BOOTLOADER') == 'u-boot' else ''} \
 "
 
+# Package postinsts can't set unit state reliably: later postinsts (through
+# Also=) and OE-core's 'systemctl preset-all' at the end of do_rootfs
+# override it. Set the Torizon defaults here, after both.
+IMAGE_PREPROCESS_COMMAND += "torizon_systemd_units;"
+
+torizon_systemd_units () {
+	unitdir=${IMAGE_ROOTFS}${systemd_system_unitdir}
+	# Don't reboot when Ctrl+Alt+Del is pressed on a USB keyboard. --force
+	# replaces the reboot.target alias that preset-all creates.
+	if [ -e $unitdir/reboot.target ]; then
+		systemctl --root=${IMAGE_ROOTFS} mask --force ctrl-alt-del.target
+	fi
+	# NetworkManager manages the network, so systemd-networkd-wait-online
+	# would only time out and fail on every boot.
+	if [ -e $unitdir/systemd-networkd-wait-online.service ]; then
+		systemctl --root=${IMAGE_ROOTFS} disable systemd-networkd-wait-online.service
+	fi
+}
+
 IMAGE_PREPROCESS_COMMAND += "adjust_rootfs_datetime;"
 
 # For the files listed in IMAGE_DATETIME_FILES that might contain DATETIME strings, substitute

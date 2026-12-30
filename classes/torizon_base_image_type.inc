@@ -90,7 +90,7 @@ IMAGE_DATETIME_FILES ??= " \
     ${libdir}/os-release \
 "
 
-ROOTFS_POSTPROCESS_COMMAND += "tweak_os_release_variant;"
+ROOTFS_POSTPROCESS_COMMAND += "tweak_os_release_variant"
 
 # Tweak /etc/os-release according to IMAGE_VARIANT defined in image recipe
 tweak_os_release_variant () {
@@ -101,7 +101,7 @@ tweak_os_release_variant () {
 	fi
 }
 
-ROOTFS_POSTPROCESS_COMMAND += "adjust_container_engines;"
+ROOTFS_POSTPROCESS_COMMAND += "adjust_container_engines"
 
 # Ajust rootfs for container engines
 adjust_container_engines () {
@@ -121,7 +121,7 @@ adjust_container_engines () {
 }
 
 # Make bootloader binary and version files available in deployment directory.
-ROOTFS_POSTPROCESS_COMMAND += "gen_bootloader_ota_files;"
+ROOTFS_POSTPROCESS_COMMAND += "gen_bootloader_ota_files"
 do_rootfs[depends] += "${GEN_BOOTLOADER_OTA_FILES_DEPENDS}"
 
 UBOOT_BINARY_OTA = ""
@@ -294,7 +294,7 @@ GEN_BOOTLOADER_OTA_FILES_DEPENDS ?= "\
     ${@'virtual/bootloader:do_deploy' if d.getVar('OSTREE_BOOTLOADER') == 'u-boot' else ''} \
 "
 
-IMAGE_PREPROCESS_COMMAND += "adjust_rootfs_datetime;"
+IMAGE_PREPROCESS_COMMAND += "adjust_rootfs_datetime"
 
 # For the files listed in IMAGE_DATETIME_FILES that might contain DATETIME strings, substitute
 # them with the current ${DATETIME} of do_image task, to replace the potential older DATATIMEs

@@ -28,7 +28,7 @@ inherit ${@'tdx-kernel-fit-boot' if bb.utils.to_boolean(d.getVar('TDX_KERNEL_FIT
 KERNEL_CLASSES:remove = "${@'' if d.getVar('KERNEL_IMAGETYPE') == 'fitImage' else 'kernel-fit-extra-artifacts'}"
 
 do_install:append () {
-    if [ ${@ oe.types.boolean('${OSTREE_DEPLOY_DEVICETREE}')} = True ]; then
+    if [ ${@ bb.utils.to_boolean('${OSTREE_DEPLOY_DEVICETREE}')} = True ]; then
         # Overlays built during kernel compilation go in dtb/overlays/
         install -d $kerneldir/dtb/overlays
         if [ -n "$(find "$kerneldir/dtb/" -maxdepth 1 -type f -name "*.dtbo" | head -n1)" ]; then

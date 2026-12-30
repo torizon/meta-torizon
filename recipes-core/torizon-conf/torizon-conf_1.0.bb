@@ -11,8 +11,8 @@ SRC_URI = " \
 S = "${UNPACKDIR}"
 
 PACKAGE_ARCH = "${MACHINE_ARCH}"
-EXCLUDE_FROM_WORLD = "1"
-INHIBIT_DEFAULT_DEPS = "1"
+EXCLUDE_FROM_WORLD = True
+INHIBIT_DEFAULT_DEPS = True
 
 do_install () {
     install -d ${D}${sysconfdir}/profile.d

@@ -12,8 +12,8 @@ SRC_URI = " \
 
 S = "${UNPACKDIR}"
 
-EXCLUDE_FROM_WORLD = "1"
-INHIBIT_DEFAULT_DEPS = "1"
+EXCLUDE_FROM_WORLD = True
+INHIBIT_DEFAULT_DEPS = True
 
 inherit allarch features_check
 

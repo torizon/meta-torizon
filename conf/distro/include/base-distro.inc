@@ -105,4 +105,4 @@ PACKAGECONFIG:append:pn-systemd = " serial-getty-generator"
 PACKAGECONFIG:append:pn-qemu-native = " libusb"
 
 # keep the dtb vendor directories in fitimage node names
-KERNEL_DTBVENDORED = "1"
+KERNEL_DTBVENDORED = True
